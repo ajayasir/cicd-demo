@@ -1,0 +1,26 @@
+name: Dummy CI Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run dummy check
+        run: |
+          echo "Starting CI checks..."
+          if [ -f "index.html" ]; then
+            echo "SUCCESS: index.html found!"
+          else
+            echo "ERROR: index.html is missing!"
+            exit 1
+          fi
+
+      - name: Dummy Deploy
+        run: echo "Deploying project to production..."
