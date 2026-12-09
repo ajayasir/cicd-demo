@@ -1,26 +1,120 @@
-name: Dummy CI Pipeline
+cat << 'EOF' > .github/workflows/ci.yml
+name: Full Multi-Stage CI/CD Pipeline
 
 on:
   push:
+    branches: [ "main", "develop" ]
+  pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+
+env:
+  APP_NAME: "cicd-demo-app"
+  PYTHON_VERSION: "3.11"
+  ENVIRONMENT: "production"
 
 jobs:
-  build-and-test:
+  # ==========================================
+  # JOB 1: Code Quality & Security Checks
+  # ==========================================
+  lint-and-audit:
+    name: 1. Lint & Security Audit
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Run dummy check
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Check Required Project Files
         run: |
-          echo "Starting CI checks..."
-          if [ -f "index.html" ]; then
-            echo "SUCCESS: index.html found!"
-          else
-            echo "ERROR: index.html is missing!"
+          echo "Verifying project structure..."
+          for file in README.md index.html app.py; do
+            if [ ! -f "$file" ]; then
+              echo "ERROR: Missing required file $file"
+              exit 1
+            fi
+            echo "Found $file"
+          done
+
+      - name: Check HTML Syntax Basics
+        run: |
+          echo "Scanning index.html..."
+          grep -q "<h1>" index.html && echo "HTML header tag verified"
+
+      - name: Simulated Secret Scan
+        run: |
+          echo "Scanning codebase for hardcoded API keys or passwords..."
+          if grep -rnE "(API_KEY|SECRET_KEY|PASSWORD)=" . --exclude-dir=.git; then
+            echo "WARNING: Potential secret detected!"
             exit 1
           fi
+          echo "No exposed secrets found."
 
-      - name: Dummy Deploy
-        run: echo "Deploying project to production..."
+  # ==========================================
+  # JOB 2: Automated Testing & Build Artifact
+  # ==========================================
+  build-and-test:
+    name: 2. Test & Package Artifact
+    runs-on: ubuntu-latest
+    needs: lint-and-audit
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Run Python Unit Checks
+        run: |
+          echo "Running application tests..."
+          python app.py
+
+      - name: Package Release Bundle
+        run: |
+          mkdir -p dist
+          cp index.html app.py README.md dist/
+          echo "Build Timestamp: $(date -u)" > dist/build-info.txt
+          ls -lh dist/
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-bundle
+          path: dist/
+          retention-days: 7
+
+  # ==========================================
+  # JOB 3: Simulated Deployment
+  # ==========================================
+  deploy-production:
+    name: 3. Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-bundle
+          path: release/
+
+      - name: Verify Package Contents
+        run: |
+          echo "Contents ready for deployment:"
+          ls -la release/
+          cat release/build-info.txt
+
+      - name: Deploy to Server
+        run: |
+          echo "Connecting to ${{ env.ENVIRONMENT }} server..."
+          sleep 2
+          echo "Deployment of ${{ env.APP_NAME }} completed successfully!"
+EOF
+
+
